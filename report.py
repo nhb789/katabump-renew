@@ -52,7 +52,8 @@ def main() -> None:
     alert = grab(r"📩 页面提示:\s*(.+)", log)
     title = grab(r"Title:\s*([^\)]+)\)", log)
 
-    proxy_ok = "代理连接成功" in log
+    # 代理那一步的日志不在 /tmp/renew.log 里，用 app.py 自己打印的挂载行判断
+    proxy_ok = "挂载代理" in log
     login_ok = "登录成功" in log
     turnstile = "Turnstile 通过" in log
 
