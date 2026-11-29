@@ -76,12 +76,11 @@ jobs:
       env:
         KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
         KATABUMP_PASSWORD: ${{ secrets.KATABUMP_PASSWORD }}
-        TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       run: |
-        set -o pipefail
+        START=$(date +%s)
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-          python3 app.py 2>&1 | tee /tmp/renew.log
+          python3 app.py 2>&1 | tee /tmp/renew.log || true
+        echo $(( $(date +%s) - START )) > /tmp/elapsed
         if grep -q "has been renewed" /tmp/renew.log; then
           echo "✅ 本次续期成功"
         elif grep -q "can't renew your server yet" /tmp/renew.log; then
@@ -90,6 +89,17 @@ jobs:
           echo "::error::续期结果异常（可能是服务器不存在或页面改版），见上方日志"
           exit 1
         fi
+
+    # 详细报告放在 workflow 层：app.py 会被「同步上游」覆盖，报告逻辑放这里才稳
+    - name: 📊 发送详细续期报告
+      if: always()
+      env:
+        TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TRIGGER_TYPE: ${{ github.event_name }}
+      run: python3 report.py
 
     # 关键：无论续期成功与否都提交一次，仓库保持每天有活动，
     # 否则 GitHub 会在仓库 60 天无活动后自动停用 schedule（这次断链就是这么来的）
