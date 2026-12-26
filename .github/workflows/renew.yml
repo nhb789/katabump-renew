@@ -57,7 +57,7 @@ jobs:
       timeout-minutes: 10
       run: |
         sudo apt-get update
-        sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk
+        sudo apt-get install -y xvfb x11-utils xdotool scrot
         pip install seleniumbase requests
         [ -f requirements.txt ] && pip install -r requirements.txt || true
         seleniumbase install chromedriver
