@@ -99,6 +99,48 @@ def main():
             except Exception: pass
             print("[DEBUGPAGE_WEBDRIVER]", sb.execute_script("return navigator.webdriver"), flush=True)
             print("[DEBUGPAGE_UADATA]", sb.execute_script("return navigator.userAgentData ? JSON.stringify(navigator.userAgentData.brands) : null"), flush=True)
+            # 点击检测页上的 Turnstile 复选框，看通用 sitekey 能否通过
+            info = sb.execute_script("""
+            (function(){
+                var w = document.querySelector('.cf-turnstile');
+                if (!w) return null;
+                var r = w.getBoundingClientRect();
+                return {x:r.x, y:r.y, w:r.width, h:r.height,
+                        sx:window.screenX, sy:window.screenY,
+                        innerH:window.innerHeight, outerH:window.outerHeight,
+                        innerW:window.innerWidth, outerW:window.outerWidth};
+            })()
+            """)
+            print("[DEBUG_WIDGET]", json.dumps(info, ensure_ascii=False), flush=True)
+            if info:
+                import pyautogui
+                cx = info["sx"] + (info["outerW"] - info["innerW"]) / 2.0
+                cy = info["sy"] + (info["outerH"] - info["innerH"])
+                px, py = int(cx + info["x"] + 27), int(cy + info["y"] + 30)
+                print("[DEBUG_CLICK]", px, py, flush=True)
+                try: sb.disconnect()
+                except Exception as e: print("disc err", e, flush=True)
+                pyautogui.moveTo(px, py, 0.5)
+                pyautogui.click(x=px, y=py)
+                time.sleep(1)
+                try: sb.reconnect(2)
+                except Exception as e: print("reconn err", e, flush=True)
+                for _ in range(50):
+                    time.sleep(0.8)
+                    ok = sb.execute_script("""
+                        var i=document.querySelector('input[name=\"cf-turnstile-response\"]');
+                        return !!(i && i.value && i.value.length > 20);
+                    """)
+                    if ok:
+                        print("[DEBUG_SOLVED] Yes", flush=True)
+                        break
+                else:
+                    print("[DEBUG_SOLVED] No", flush=True)
+                try:
+                    logs = sb.driver.get_log("browser")
+                    print("[DEBUG_BROWSERLOG_COUNT]", len(logs), flush=True)
+                    for e in logs[-10:]: print("  ", e.get("level"), str(e.get("message"))[:300], flush=True)
+                except Exception as e: print("log err", e, flush=True)
             # 滚到底部并抓取 shadow DOM 文本
             for i in range(8):
                 sb.execute_script("window.scrollBy(0, 700)")
@@ -106,19 +148,6 @@ def main():
             time.sleep(2)
             try: sb.save_screenshot("/tmp/diag_debugpage_bottom.png")
             except Exception: pass
-            try:
-                doc = sb.driver.execute_cdp_cmd("DOM.getDocument", {"depth": -1, "pierce": True})
-                texts = []
-                def walk(n):
-                    if n.get("nodeType") == 3:
-                        v = (n.get("nodeValue") or "").strip()
-                        if v: texts.append(v)
-                    for ch in n.get("children") or []: walk(ch)
-                    for sr in n.get("shadowRoots") or []: walk(sr)
-                walk(doc.get("root"))
-                print("[DEBUGTEXT]", " ".join(texts)[-3000:], flush=True)
-            except Exception as e:
-                print("[DEBUGTEXT] err", repr(e), flush=True)
         except Exception as e:
             print("[DEBUGPAGE] err", repr(e), flush=True)
         return
