@@ -222,12 +222,6 @@ def handle_turnstile(sb) -> bool:
             print(f"✅ Turnstile 通过（第 {attempt} 次尝试）")
             return True
 
-        try:
-            sb.execute_script(_EXPAND_JS)
-        except Exception:
-            pass
-        time.sleep(0.4)
-
         info = sb.execute_script("""
         (function(){
             var w = document.querySelector('.cf-turnstile');
@@ -298,6 +292,18 @@ def handle_turnstile(sb) -> bool:
             time.sleep(0.5)
             if sb.execute_script(_SOLVED_JS):
                 print(f"✅ Turnstile 通过（第 {attempt + 1} 次尝试）")
+                return True
+
+        # 坐标没点中时再试一次 SeleniumBase 原生点击（兼容旧结构/重排后的页面）
+        print("↩️ 回退 uc_gui_click_captcha 再试一次...")
+        try:
+            sb.uc_gui_click_captcha()
+        except Exception as e:
+            print(f"⚠️ uc_gui_click_captcha 异常: {e}")
+        for _ in range(16):
+            time.sleep(0.5)
+            if sb.execute_script(_SOLVED_JS):
+                print(f"✅ Turnstile 通过（第 {attempt + 1} 次尝试，回退点击）")
                 return True
         print(f"⚠️ 第 {attempt + 1} 次未通过，重试...")
 
