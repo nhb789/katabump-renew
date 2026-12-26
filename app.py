@@ -204,43 +204,104 @@ def _activate_window():
 
 #  人机验证处理（使用 SeleniumBase 内置 uc_gui_click_captcha）
 def handle_turnstile(sb) -> bool:
+    """处理 Cloudflare Turnstile 验证。
+
+    新版 Turnstile 把 iframe 渲染在 closed shadow DOM 中，页面级 querySelector
+    找不到 iframe，SeleniumBase 的 uc_gui_click_captcha 会静默失败。
+    这里改为按 .cf-turnstile 容器坐标点击左侧复选框，并在点击期间断开 CDP。
+    """
     print("🔍 处理 Cloudflare Turnstile 验证...")
     time.sleep(2)
 
-    # 检查是否已静默通过
     if sb.execute_script(_SOLVED_JS):
         print("✅ 已静默通过")
         return True
 
-    # 尝试展开 Turnstile（防止被父容器 overflow:hidden 裁剪）
-    for _ in range(3):
-        try: sb.execute_script(_EXPAND_JS)
-        except Exception: pass
-        time.sleep(0.5)
-
-    # 使用 SeleniumBase 内置 uc_gui_click_captcha 处理 Turnstile
-    # 该方法自动完成：检测验证码类型 → 定位 iframe → 计算坐标 → PyAutoGUI 平滑点击
-    for attempt in range(6):
+    for attempt in range(3):
         if sb.execute_script(_SOLVED_JS):
             print(f"✅ Turnstile 通过（第 {attempt} 次尝试）")
             return True
 
-        print(f"🖱️ 第 {attempt + 1} 次调用 uc_gui_click_captcha...")
         try:
-            sb.uc_gui_click_captcha()
-        except Exception as e:
-            print(f"⚠️ uc_gui_click_captcha 调用异常: {e}")
+            sb.execute_script(_EXPAND_JS)
+        except Exception:
+            pass
+        time.sleep(0.4)
 
-        # 等待验证结果（最多 8 秒）
-        for _ in range(16):
+        info = sb.execute_script("""
+        (function(){
+            var w = document.querySelector('.cf-turnstile');
+            if (!w) return null;
+            w.scrollIntoView({block: 'center'});
+            var r = w.getBoundingClientRect();
+            return {x:r.x, y:r.y, w:r.width, h:r.height,
+                    sx:window.screenX, sy:window.screenY,
+                    innerH:window.innerHeight, outerH:window.outerHeight,
+                    innerW:window.innerWidth, outerW:window.outerWidth};
+        })()
+        """)
+
+        if not info:
+            print("⚠️ 未找到 Turnstile 容器，回退 uc_gui_click_captcha...")
+            try:
+                sb.uc_gui_click_captcha()
+            except Exception as e:
+                print(f"⚠️ uc_gui_click_captcha 调用异常: {e}")
+            for _ in range(16):
+                time.sleep(0.5)
+                if sb.execute_script(_SOLVED_JS):
+                    print("✅ Turnstile 通过（旧方式）")
+                    return True
+            continue
+
+        time.sleep(0.4)
+        info = sb.execute_script("""
+        (function(){
+            var w = document.querySelector('.cf-turnstile');
+            if (!w) return null;
+            var r = w.getBoundingClientRect();
+            return {x:r.x, y:r.y, w:r.width, h:r.height,
+                    sx:window.screenX, sy:window.screenY,
+                    innerH:window.innerHeight, outerH:window.outerHeight,
+                    innerW:window.innerWidth, outerW:window.outerWidth};
+        })()
+        """) or info
+
+        try:
+            import pyautogui
+            content_x = info["sx"] + (info["outerW"] - info["innerW"]) / 2.0
+            content_y = info["sy"] + (info["outerH"] - info["innerH"])
+            px = int(content_x + info["x"] + 27)
+            py = int(content_y + info["y"] + 30)
+            print(f"🖱️ 第 {attempt + 1} 次点击 Turnstile 复选框 ({px}, {py})...")
+            try:
+                sb.disconnect()
+            except Exception as e:
+                print(f"⚠️ 断开 CDP 失败: {e}")
+            pyautogui.moveTo(px, py, 0.4)
+            time.sleep(0.2)
+            pyautogui.click(x=px, y=py)
+            time.sleep(1.0)
+            try:
+                sb.reconnect(2)
+            except Exception as e:
+                print(f"⚠️ 重连 CDP 失败: {e}")
+                time.sleep(2)
+        except Exception as e:
+            print(f"⚠️ 坐标点击异常: {e}")
+            try:
+                sb.reconnect(1)
+            except Exception:
+                pass
+
+        for _ in range(50):
             time.sleep(0.5)
             if sb.execute_script(_SOLVED_JS):
                 print(f"✅ Turnstile 通过（第 {attempt + 1} 次尝试）")
                 return True
-
         print(f"⚠️ 第 {attempt + 1} 次未通过，重试...")
 
-    print("  ❌ Turnstile 6 次均失败")
+    print("  ❌ Turnstile 3 次均失败")
     return False
 
 #  账户登录
@@ -616,10 +677,13 @@ def main():
     proxy_str = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1081"
     sb_kwargs = {"uc": True, "headless": False}
 
+    USE_VPN = os.environ.get("USE_VPN", "false").lower() == "true"
+    if USE_VPN:
+        print("🔗 使用 VPNGate 出口 (OpenVPN)")
     if IS_PROXY:
         print(f"🔗 挂载代理: {proxy_str}")
         sb_kwargs["proxy"] = proxy_str
-    else:
+    elif not USE_VPN:
         print("🌐 未使用代理，直连访问")
     
     print("🚀 启动浏览器...")

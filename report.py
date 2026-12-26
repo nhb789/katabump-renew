@@ -53,7 +53,8 @@ def main() -> None:
     title = grab(r"Title:\s*([^\)]+)\)", log)
 
     # 代理那一步的日志不在 /tmp/renew.log 里，用 app.py 自己打印的挂载行判断
-    proxy_ok = "挂载代理" in log
+    vpn_ok = "使用 VPNGate" in log
+    proxy_ok = ("挂载代理" in log) or vpn_ok
     login_ok = "登录成功" in log
     turnstile = "Turnstile 通过" in log
 
@@ -87,7 +88,7 @@ def main() -> None:
         f"{icon} <b>{status}</b>",
         f"👤 账户：<code>{mask_email(ACCOUNT)}</code>",
         f"🌐 出口 IP：<code>{ip or '未获取'}</code>",
-        f"🛡️ 代理：{'✅ sing-box socks5' if proxy_ok else '⚠️ 未连接'}",
+        f"🛡️ 代理：{'✅ VPNGate 出口' if vpn_ok else ('✅ sing-box socks5' if '挂载代理' in log else '⚠️ 未连接')}",
         f"🔑 登录：{'✅ 成功' if login_ok else '❌ 失败'}",
         f"🧩 Turnstile：{'✅ 通过' if turnstile else '⚠️ 未通过/未出现'}",
     ]
