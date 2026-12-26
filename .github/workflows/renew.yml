@@ -62,12 +62,26 @@ jobs:
         [ -f requirements.txt ] && pip install -r requirements.txt || true
         seleniumbase install chromedriver
 
-    - name: ⚙ 设置代理 (sing-box)
-      continue-on-error: true
-      env:
-        NODE_LINK: ${{ secrets.TEST_NODE_LINK }}
+    - name: ⚙ 连接 VPNGate (日本家宽节点)
+      timeout-minutes: 5
       run: |
-        bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
+        sudo apt-get install -y -q openvpn
+        python3 - <<'PY2'
+import urllib.request, base64, csv, io
+t=urllib.request.urlopen(urllib.request.Request("https://www.vpngate.net/api/iphone/",headers={"User-Agent":"Mozilla/5.0"}),timeout=25).read().decode("utf-8","replace")
+rows=list(csv.reader(io.StringIO("\n".join(t.splitlines()[2:]))))
+cands=[r for r in rows if len(r)>14 and r[6]=="JP" and "public-vpn" in r[0]]
+cands.sort(key=lambda r: int(r[2] or 0), reverse=True)
+row=cands[0]
+print("VPN node:", row[0], row[1], row[5:9])
+open("/tmp/vpngate.ovpn","wb").write(base64.b64decode(row[14]))
+PY2
+        sudo openvpn --config /tmp/vpngate.ovpn --daemon --log /tmp/openvpn.log --cd /tmp
+        sleep 12
+        tail -20 /tmp/openvpn.log || true
+        echo "--- vpn ip ---"
+        curl -s --max-time 20 https://api.ip.sb/ip || true
+        echo "IS_PROXY=false" >> $GITHUB_ENV
 
     # 脚本挂死也不会拖垮整次运行：15 分钟强制结束，后面的步骤照常执行
     - name: 🚀 运行续期脚本
