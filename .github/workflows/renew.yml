@@ -68,7 +68,7 @@ jobs:
         wget -q https://github.com/bepass-org/warp-plus/releases/download/v1.2.6/warp-plus_linux-amd64.zip -O /tmp/warp.zip
         mkdir -p /tmp/warp && unzip -oq /tmp/warp.zip -d /tmp/warp
         chmod +x /tmp/warp/warp-plus
-        nohup /tmp/warp/warp-plus --bind 127.0.0.1:8086 > /tmp/warp.log 2>&1 &
+        nohup /tmp/warp/warp-plus -4 --bind 127.0.0.1:8086 > /tmp/warp.log 2>&1 &
         sleep 10
         tail -20 /tmp/warp.log || true
         echo "--- warp ip ---"
