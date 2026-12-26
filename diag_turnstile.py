@@ -99,8 +99,29 @@ def main():
             except Exception: pass
             print("[DEBUGPAGE_WEBDRIVER]", sb.execute_script("return navigator.webdriver"), flush=True)
             print("[DEBUGPAGE_UADATA]", sb.execute_script("return navigator.userAgentData ? JSON.stringify(navigator.userAgentData.brands) : null"), flush=True)
+            # 滚到底部并抓取 shadow DOM 文本
+            for i in range(8):
+                sb.execute_script("window.scrollBy(0, 700)")
+                time.sleep(1)
+            time.sleep(2)
+            try: sb.save_screenshot("/tmp/diag_debugpage_bottom.png")
+            except Exception: pass
+            try:
+                doc = sb.driver.execute_cdp_cmd("DOM.getDocument", {"depth": -1, "pierce": True})
+                texts = []
+                def walk(n):
+                    if n.get("nodeType") == 3:
+                        v = (n.get("nodeValue") or "").strip()
+                        if v: texts.append(v)
+                    for ch in n.get("children") or []: walk(ch)
+                    for sr in n.get("shadowRoots") or []: walk(sr)
+                walk(doc.get("root"))
+                print("[DEBUGTEXT]", " ".join(texts)[-3000:], flush=True)
+            except Exception as e:
+                print("[DEBUGTEXT] err", repr(e), flush=True)
         except Exception as e:
             print("[DEBUGPAGE] err", repr(e), flush=True)
+        return
 
         print("🌐 open login", flush=True)
         sb.uc_open_with_reconnect(BASE_URL + "/auth/login", reconnect_time=8)
