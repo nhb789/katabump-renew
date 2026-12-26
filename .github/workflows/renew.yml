@@ -62,19 +62,12 @@ jobs:
         [ -f requirements.txt ] && pip install -r requirements.txt || true
         seleniumbase install chromedriver
 
-    - name: ⚙ 设置代理 (WARP)
-      timeout-minutes: 5
+    - name: ⚙ 设置代理 (sing-box)
+      continue-on-error: true
+      env:
+        NODE_LINK: ${{ secrets.TEST_NODE_LINK }}
       run: |
-        wget -q https://github.com/bepass-org/warp-plus/releases/download/v1.2.6/warp-plus_linux-amd64.zip -O /tmp/warp.zip
-        mkdir -p /tmp/warp && unzip -oq /tmp/warp.zip -d /tmp/warp
-        chmod +x /tmp/warp/warp-plus
-        nohup /tmp/warp/warp-plus -4 --bind 127.0.0.1:8086 > /tmp/warp.log 2>&1 &
-        sleep 10
-        tail -20 /tmp/warp.log || true
-        echo "--- warp ip ---"
-        curl -s --max-time 15 --socks5-hostname 127.0.0.1:8086 https://api.ip.sb/ip || true
-        echo "IS_PROXY=true" >> $GITHUB_ENV
-        echo "PROXY_SERVER=socks5://127.0.0.1:8086" >> $GITHUB_ENV
+        bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
     # 脚本挂死也不会拖垮整次运行：15 分钟强制结束，后面的步骤照常执行
     - name: 🚀 运行续期脚本
