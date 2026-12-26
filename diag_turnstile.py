@@ -131,7 +131,7 @@ def main():
             print("has disconnect:", hasattr(sb, "disconnect"), "has reconnect:", hasattr(sb, "reconnect"), flush=True)
             content_x = info["sx"] + (info["outerW"] - info["innerW"]) / 2.0
             content_y = info["sy"] + (info["outerH"] - info["innerH"])
-            for dx, dy in [(27, 30), (30, 35), (20, 30)]:
+            for dx, dy in [(27, 30)]:
                 px = int(content_x + info["x"] + dx)
                 py = int(content_y + info["y"] + dy)
                 print("click widget checkbox (disconnected) at", px, py, flush=True)
@@ -148,17 +148,18 @@ def main():
                 except Exception as e:
                     print("reconnect EXC", repr(e), flush=True)
                     time.sleep(2)
-                for _ in range(20):
+                for i in range(90):
                     time.sleep(0.5)
                     if solved(sb):
                         break
+                    if i and i % 10 == 0:
+                        print("  waiting... %.0fs" % (i * 0.5), flush=True)
                 if solved(sb):
                     print("✅ solved by disconnected widget click", dx, dy, flush=True)
                     break
                 snap(sb, f"00_widget_{dx}_{dy}")
-        if solved(sb):
-            print("FINAL solved: True (coordinate)", flush=True)
-            return
+        print("FINAL solved:", solved(sb), flush=True)
+        return
 
         inspect_iframe(sb, "before")
 
