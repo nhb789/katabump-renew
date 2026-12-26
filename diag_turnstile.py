@@ -90,6 +90,18 @@ def main():
             print("📍 IP:", (sb.get_text("body") or "").strip(), flush=True)
         except Exception as e:
             print("ip err", e, flush=True)
+        # Cloudflare 官方检测页：判断是否被识别为自动化
+        try:
+            sb.uc_open_with_reconnect("https://debug.challenges.cloudflare.com/", reconnect_time=8)
+            time.sleep(10)
+            print("[DEBUGPAGE]", (sb.get_text("body") or "")[:2000].replace("\n", " | "), flush=True)
+            try: sb.save_screenshot("/tmp/diag_debugpage.png")
+            except Exception: pass
+            print("[DEBUGPAGE_WEBDRIVER]", sb.execute_script("return navigator.webdriver"), flush=True)
+            print("[DEBUGPAGE_UADATA]", sb.execute_script("return navigator.userAgentData ? JSON.stringify(navigator.userAgentData.brands) : null"), flush=True)
+        except Exception as e:
+            print("[DEBUGPAGE] err", repr(e), flush=True)
+
         print("🌐 open login", flush=True)
         sb.uc_open_with_reconnect(BASE_URL + "/auth/login", reconnect_time=8)
         time.sleep(8)
