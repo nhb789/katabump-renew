@@ -80,7 +80,7 @@ def inspect_iframe(sb, tag):
 def main():
     IS_PROXY = os.environ.get("IS_PROXY", "false").lower() == "true"
     proxy = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1081"
-    kw = {"uc": True, "headless": False}
+    kw = {"uc": True, "headless": False, "log_cdp_events": True}
     if IS_PROXY:
         kw["proxy"] = proxy
         print("🔗 proxy", proxy, flush=True)
@@ -159,6 +159,35 @@ def main():
                     break
                 snap(sb, f"00_widget_{dx}_{dy}")
         print("FINAL solved:", solved(sb), flush=True)
+
+        # 浏览器控制台日志
+        try:
+            logs = sb.driver.get_log("browser")
+            print("[BROWSERLOGS]", len(logs), flush=True)
+            for e in logs[-40:]:
+                print("  ", e.get("level"), str(e.get("message"))[:400], flush=True)
+        except Exception as e:
+            print("[BROWSERLOGS] err", repr(e), flush=True)
+
+        # CDP pierce 查看 closed shadow DOM 里的 iframe / 错误码
+        try:
+            doc = sb.driver.execute_cdp_cmd("DOM.getDocument", {"depth": -1, "pierce": True})
+            found = []
+            def walk(n, path=""):
+                if not isinstance(n, dict): return
+                nm = n.get("nodeName") or ""
+                attrs = n.get("attributes") or []
+                amap = {attrs[i]: attrs[i+1] for i in range(0, len(attrs)-1, 2)}
+                if nm.upper() == "IFRAME":
+                    found.append({"depth": path, "attrs": {k: v[:200] for k, v in amap.items() if k in ("src","title","id","name","style")}})
+                for ch in n.get("children") or []:
+                    walk(ch, path + ">")
+                for sr in n.get("shadowRoots") or []:
+                    walk(sr, path + ">shadow")
+            walk(doc.get("root"))
+            print("[CDP_IFRAMES]", json.dumps(found, ensure_ascii=False), flush=True)
+        except Exception as e:
+            print("[CDP] err", repr(e), flush=True)
         return
 
         inspect_iframe(sb, "before")
