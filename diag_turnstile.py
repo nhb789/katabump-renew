@@ -160,6 +160,40 @@ def main():
                 snap(sb, f"00_widget_{dx}_{dy}")
         print("FINAL solved:", solved(sb), flush=True)
 
+        # 版本/UA 一致性
+        try:
+            print("[VERSION]", json.dumps(sb.driver.execute_cdp_cmd("Browser.getVersion", {}), ensure_ascii=False), flush=True)
+            print("[UADATA]", json.dumps(sb.execute_script("return navigator.userAgentData ? {brands: navigator.userAgentData.brands, platform: navigator.userAgentData.platform, mobile: navigator.userAgentData.mobile} : null"), ensure_ascii=False), flush=True)
+        except Exception as e:
+            print("[VERSION] err", repr(e), flush=True)
+
+        # 网络请求失败记录
+        try:
+            plogs = sb.driver.get_log("performance")
+            req_map = {}
+            failures = []
+            bad_resp = []
+            for e in plogs:
+                try:
+                    msg = json.loads(e.get("message", "{}")).get("message", {})
+                except Exception:
+                    continue
+                m = msg.get("method")
+                p = msg.get("params", {})
+                if m == "Network.requestWillBeSent":
+                    req_map[p.get("requestId")] = p.get("request", {}).get("url", "")
+                elif m == "Network.loadingFailed":
+                    url = req_map.get(p.get("requestId"), "")
+                    failures.append({"url": url[:160], "err": p.get("errorText"), "blocked": p.get("blockedReason"), "type": p.get("type")})
+                elif m == "Network.responseReceived":
+                    resp = p.get("response", {})
+                    if resp.get("status", 0) >= 400:
+                        bad_resp.append({"url": resp.get("url", "")[:160], "status": resp.get("status")})
+            print("[NET_FAILURES]", json.dumps(failures[-20:], ensure_ascii=False), flush=True)
+            print("[NET_BAD]", json.dumps(bad_resp[-20:], ensure_ascii=False), flush=True)
+        except Exception as e:
+            print("[NET] err", repr(e), flush=True)
+
         # 浏览器控制台日志
         try:
             logs = sb.driver.get_log("browser")
