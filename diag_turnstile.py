@@ -128,21 +128,32 @@ def main():
         print("[WIDGET]", json.dumps(info, ensure_ascii=False), flush=True)
         if info:
             import pyautogui
+            print("has disconnect:", hasattr(sb, "disconnect"), "has reconnect:", hasattr(sb, "reconnect"), flush=True)
             content_x = info["sx"] + (info["outerW"] - info["innerW"]) / 2.0
             content_y = info["sy"] + (info["outerH"] - info["innerH"])
             for dx, dy in [(27, 30), (30, 35), (20, 30)]:
                 px = int(content_x + info["x"] + dx)
                 py = int(content_y + info["y"] + dy)
-                print("click widget checkbox at", px, py, flush=True)
-                pyautogui.moveTo(px, py, 0.4)
-                time.sleep(0.2)
+                print("click widget checkbox (disconnected) at", px, py, flush=True)
+                try:
+                    sb.disconnect()
+                except Exception as e:
+                    print("disconnect EXC", repr(e), flush=True)
+                pyautogui.moveTo(px, py, 0.5)
+                time.sleep(0.25)
                 pyautogui.click(x=px, y=py)
-                for _ in range(16):
+                time.sleep(1.0)
+                try:
+                    sb.reconnect(2)
+                except Exception as e:
+                    print("reconnect EXC", repr(e), flush=True)
+                    time.sleep(2)
+                for _ in range(20):
                     time.sleep(0.5)
                     if solved(sb):
                         break
                 if solved(sb):
-                    print("✅ solved by widget coord click", dx, dy, flush=True)
+                    print("✅ solved by disconnected widget click", dx, dy, flush=True)
                     break
                 snap(sb, f"00_widget_{dx}_{dy}")
         if solved(sb):
