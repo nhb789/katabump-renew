@@ -105,6 +105,50 @@ def main():
                 break
             time.sleep(1)
         snap(sb, "00_before")
+
+        # 0) 新版 Turnstile 渲染在 shadow DOM 里，页面级 querySelector 找不到 iframe，
+        #    直接按 widget 容器坐标点击左侧复选框
+        info = sb.execute_script("""
+        (function(){
+            var w = document.querySelector('.cf-turnstile');
+            if (!w) return null;
+            var r = w.getBoundingClientRect();
+            var inner = w.querySelector('div');
+            return {
+                x: r.x, y: r.y, w: r.width, h: r.height,
+                sx: window.screenX, sy: window.screenY,
+                innerH: window.innerHeight, outerH: window.outerHeight,
+                innerW: window.innerWidth, outerW: window.outerWidth,
+                dpr: window.devicePixelRatio || 1,
+                widgetShadow: !!w.shadowRoot,
+                innerShadow: !!(inner && inner.shadowRoot)
+            };
+        })()
+        """)
+        print("[WIDGET]", json.dumps(info, ensure_ascii=False), flush=True)
+        if info:
+            import pyautogui
+            content_x = info["sx"] + (info["outerW"] - info["innerW"]) / 2.0
+            content_y = info["sy"] + (info["outerH"] - info["innerH"])
+            for dx, dy in [(27, 30), (30, 35), (20, 30)]:
+                px = int(content_x + info["x"] + dx)
+                py = int(content_y + info["y"] + dy)
+                print("click widget checkbox at", px, py, flush=True)
+                pyautogui.moveTo(px, py, 0.4)
+                time.sleep(0.2)
+                pyautogui.click(x=px, y=py)
+                for _ in range(16):
+                    time.sleep(0.5)
+                    if solved(sb):
+                        break
+                if solved(sb):
+                    print("✅ solved by widget coord click", dx, dy, flush=True)
+                    break
+                snap(sb, f"00_widget_{dx}_{dy}")
+        if solved(sb):
+            print("FINAL solved: True (coordinate)", flush=True)
+            return
+
         inspect_iframe(sb, "before")
 
         # 1) 当前脚本使用的点击方法
