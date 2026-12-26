@@ -76,9 +76,11 @@ jobs:
         print("VPN node:", row[0], row[1], row[5:9])
         open("/tmp/vpngate.ovpn","wb").write(base64.b64decode(row[14]))
         PY2
-        sudo openvpn --config /tmp/vpngate.ovpn --daemon --log /tmp/openvpn.log --cd /tmp
+        ls -l /dev/net/tun || true
+        sudo openvpn --config /tmp/vpngate.ovpn --daemon --log /tmp/openvpn.log --cd /tmp || true
         sleep 12
-        tail -20 /tmp/openvpn.log || true
+        sudo tail -40 /tmp/openvpn.log || true
+        ip -br addr | grep -E "tun|tap" || true
         echo "--- vpn ip ---"
         curl -s --max-time 20 https://api.ip.sb/ip || true
         echo "IS_PROXY=false" >> $GITHUB_ENV
