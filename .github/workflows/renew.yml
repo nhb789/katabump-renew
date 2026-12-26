@@ -67,15 +67,15 @@ jobs:
       run: |
         sudo apt-get install -y -q openvpn
         python3 - <<'PY2'
-import urllib.request, base64, csv, io
-t=urllib.request.urlopen(urllib.request.Request("https://www.vpngate.net/api/iphone/",headers={"User-Agent":"Mozilla/5.0"}),timeout=25).read().decode("utf-8","replace")
-rows=list(csv.reader(io.StringIO("\n".join(t.splitlines()[2:]))))
-cands=[r for r in rows if len(r)>14 and r[6]=="JP" and "public-vpn" in r[0]]
-cands.sort(key=lambda r: int(r[2] or 0), reverse=True)
-row=cands[0]
-print("VPN node:", row[0], row[1], row[5:9])
-open("/tmp/vpngate.ovpn","wb").write(base64.b64decode(row[14]))
-PY2
+        import urllib.request, base64, csv, io
+        t=urllib.request.urlopen(urllib.request.Request("https://www.vpngate.net/api/iphone/",headers={"User-Agent":"Mozilla/5.0"}),timeout=25).read().decode("utf-8","replace")
+        rows=list(csv.reader(io.StringIO("\n".join(t.splitlines()[2:]))))
+        cands=[r for r in rows if len(r)>14 and r[6]=="JP" and "public-vpn" in r[0]]
+        cands.sort(key=lambda r: int(r[2] or 0), reverse=True)
+        row=cands[0]
+        print("VPN node:", row[0], row[1], row[5:9])
+        open("/tmp/vpngate.ovpn","wb").write(base64.b64decode(row[14]))
+        PY2
         sudo openvpn --config /tmp/vpngate.ovpn --daemon --log /tmp/openvpn.log --cd /tmp
         sleep 12
         tail -20 /tmp/openvpn.log || true
