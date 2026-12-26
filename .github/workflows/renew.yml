@@ -77,22 +77,20 @@ jobs:
         KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
         KATABUMP_PASSWORD: ${{ secrets.KATABUMP_PASSWORD }}
       run: |
-        START=$(date +%s)
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-          python3 app.py 2>&1 | tee /tmp/renew.log || true
-        echo $(( $(date +%s) - START )) > /tmp/elapsed
-        if grep -q "has been renewed" /tmp/renew.log; then
-          echo "✅ 本次续期成功"
-        elif grep -q "can't renew your server yet" /tmp/renew.log; then
-          echo "⏳ 未到续期窗口，属正常"
-        else
-          echo "::error::续期结果异常（可能是服务器不存在或页面改版），见上方日志"
-          exit 1
-        fi
+          python3 diag_turnstile.py 2>&1 | tee /tmp/renew.log || true
+
+    - name: 📤 上传诊断截图
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: turnstile-diag-${{ github.run_attempt }}
+        path: /tmp/diag_*.png
+        if-no-files-found: ignore
 
     # 详细报告放在 workflow 层：app.py 会被「同步上游」覆盖，报告逻辑放这里才稳
     - name: 📊 发送详细续期报告
-      if: always()
+      if: false
       env:
         TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
         TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
@@ -122,7 +120,7 @@ jobs:
         }
 
     - name: 📣 失败告警
-      if: failure()
+      if: false
       env:
         TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
         TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}

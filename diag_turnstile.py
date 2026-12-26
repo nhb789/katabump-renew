@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+import os, time, json
+from seleniumbase import SB
+
+BASE_URL = "https://dashboard.katabump.com"
+EMAIL = os.environ.get("KATABUMP_EMAIL") or ""
+PASSWORD = os.environ.get("KATABUMP_PASSWORD") or ""
+
+def fill(sb, selector, text):
+    safe = text.replace('\\', '\\\\').replace('"', '\\"')
+    sb.execute_script(f"""
+    (function(){{
+        var el = document.querySelector('{selector}');
+        if (!el) return;
+        var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        if (setter) setter.call(el, "{safe}"); else el.value = "{safe}";
+        el.dispatchEvent(new Event('input', {{bubbles:true}}));
+        el.dispatchEvent(new Event('change', {{bubbles:true}}));
+    }})()
+    """)
+
+def snap(sb, tag):
+    info = sb.execute_script("""
+    (function(){
+        var w = document.querySelector('.cf-turnstile');
+        var inp = document.querySelector('input[name="cf-turnstile-response"]');
+        var ifr = document.querySelector('iframe');
+        var r = ifr ? ifr.getBoundingClientRect() : null;
+        var wr = w ? w.getBoundingClientRect() : null;
+        return {
+            url: location.href,
+            title: document.title,
+            widget: w ? w.outerHTML.slice(0, 600) : null,
+            wrect: wr ? {x: wr.x, y: wr.y, w: wr.width, h: wr.height} : null,
+            iframe_src: ifr ? ifr.src.slice(0, 200) : null,
+            iframe_rect: r ? {x: r.x, y: r.y, w: r.width, h: r.height} : null,
+            resp_len: inp ? (inp.value || '').length : -1,
+            inner: window.innerHeight,
+            outer: window.outerHeight,
+            sx: window.screenX,
+            sy: window.screenY,
+            win_rect: (function(){ try { return {x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight}; } catch(e){ return null; } })()
+        };
+    })()
+    """)
+    print("[DIAG]", tag, json.dumps(info, ensure_ascii=False), flush=True)
+    try:
+        sb.save_screenshot(f"/tmp/diag_{tag}.png")
+    except Exception as e:
+        print("[DIAG] screenshot err", repr(e), flush=True)
+
+def solved(sb):
+    return sb.execute_script("""
+    (function(){
+        var i = document.querySelector('input[name="cf-turnstile-response"]');
+        return !!(i && i.value && i.value.length > 20);
+    })()
+    """)
+
+def inspect_iframe(sb, tag):
+    try:
+        sb.switch_to_frame("iframe")
+        try:
+            txt = sb.get_text("body")[:300]
+        except Exception as e:
+            txt = f"(text err {e})"
+        try:
+            src = sb.get_page_source()[:1200]
+        except Exception as e:
+            src = f"(src err {e})"
+        print(f"[IFRAME:{tag}] text={txt!r}", flush=True)
+        print(f"[IFRAME:{tag}] html={src!r}", flush=True)
+    except Exception as e:
+        print(f"[IFRAME:{tag}] switch err {e!r}", flush=True)
+    finally:
+        try: sb.switch_to.default_content()
+        except Exception: pass
+
+def main():
+    IS_PROXY = os.environ.get("IS_PROXY", "false").lower() == "true"
+    proxy = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1081"
+    kw = {"uc": True, "headless": False}
+    if IS_PROXY:
+        kw["proxy"] = proxy
+        print("🔗 proxy", proxy, flush=True)
+    with SB(**kw) as sb:
+        try:
+            sb.open("https://api.ip.sb/ip")
+            print("📍 IP:", (sb.get_text("body") or "").strip(), flush=True)
+        except Exception as e:
+            print("ip err", e, flush=True)
+        print("🌐 open login", flush=True)
+        sb.uc_open_with_reconnect(BASE_URL + "/auth/login", reconnect_time=8)
+        time.sleep(8)
+        print("UA:", sb.execute_script("return navigator.userAgent"), flush=True)
+        print("webdriver:", sb.execute_script("return navigator.webdriver"), flush=True)
+        fill(sb, 'input[type="email"]', EMAIL)
+        time.sleep(1)
+        fill(sb, 'input[type="password"]', PASSWORD)
+        time.sleep(3)
+        for i in range(15):
+            if sb.execute_script("return !!document.querySelector('input[name=\"cf-turnstile-response\"]')"):
+                print("✅ response input found at", i, flush=True)
+                break
+            time.sleep(1)
+        snap(sb, "00_before")
+        inspect_iframe(sb, "before")
+
+        # 1) 当前脚本使用的点击方法
+        for i in range(2):
+            print("== uc_gui_click_captcha try", i, flush=True)
+            try:
+                ret = sb.uc_gui_click_captcha()
+                print("   returned", ret, flush=True)
+            except Exception as e:
+                print("   EXC", repr(e), flush=True)
+            for _ in range(16):
+                time.sleep(0.5)
+                if solved(sb):
+                    print("✅ solved after uc_gui_click_captcha", flush=True)
+                    break
+            if solved(sb): break
+            snap(sb, f"01_after_captcha_{i}")
+        if not solved(sb):
+            inspect_iframe(sb, "after_click")
+
+        # 2) 直接按 iframe 坐标点击复选框
+        if not solved(sb):
+            try:
+                rect = sb.execute_script("""
+                    var f=document.querySelector('iframe');
+                    if(!f) return null;
+                    var r=f.getBoundingClientRect();
+                    return {x:r.x,y:r.y,w:r.width,h:r.height,
+                            innerH:window.innerHeight,
+                            outerH:window.outerHeight,
+                            sx:window.screenX,sy:window.screenY};
+                """)
+                print("rect for manual click:", rect, flush=True)
+                import pyautogui
+                if rect:
+                    # browser chrome top offset
+                    top = max(0, rect["outerH"] - rect["innerH"])
+                    x = rect["sx"] + rect["x"] + 30
+                    y = rect["sy"] + top + rect["y"] + 30
+                    print("manual click at", x, y, flush=True)
+                    pyautogui.moveTo(x, y, 0.5)
+                    time.sleep(0.2)
+                    pyautogui.click(x=x, y=y)
+                    time.sleep(8)
+                    snap(sb, "02_manual_click")
+            except Exception as e:
+                print("manual click EXC", repr(e), flush=True)
+
+        # 3) 尝试 uc_gui_click_cf(retry=True)
+        if not solved(sb):
+            try:
+                print("== uc_gui_click_captcha(retry=True)", flush=True)
+                sb.uc_gui_click_captcha(retry=True)
+                time.sleep(8)
+                snap(sb, "03_retry")
+            except Exception as e:
+                print("retry EXC", repr(e), flush=True)
+
+        print("FINAL solved:", solved(sb), flush=True)
+        print("FINAL resp:", sb.execute_script("var i=document.querySelector('input[name=\"cf-turnstile-response\"]'); return i?(i.value||'').slice(0,40):'NOINPUT';"), flush=True)
+        try:
+            sb.save_screenshot("/tmp/diag_final.png")
+        except Exception: pass
+
+if __name__ == "__main__":
+    main()
